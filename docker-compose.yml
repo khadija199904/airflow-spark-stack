@@ -1,0 +1,69 @@
+services:
+  postgres:
+    images: postgres:16
+    environment:
+      - POSTGRES_USER=airflow
+      - PoSTGRES_PASSWORD=airflow
+      - POSTGRES_DB=airflow
+    healthcheck:
+      test: ["CMD", "pg_isready","-U","airflow"]
+      interval: 1m30s
+      timeout: 30s
+      retries: 5
+    volumes:
+      - postgres-db:/var/liv/postgresql/data
+  
+
+  airflow_init:
+    build: .
+    container_name: airflow-init
+    depends_on:
+      - postgres:
+          condition: service_healthy
+    environment:
+      -  AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:airflow@postgres/airflow
+
+    command: version
+    entrypoint: /bin/bash
+    c: |
+      airflow db init
+      airflow users create --username admin --firstname admin --lastname admin --role Admin --email admin@example.com --password admin
+    
+    depends_on:
+      postgres:
+        condition: service_healthy
+  
+  airflow:
+    build: .
+    restart : always
+    depends_on:
+      -  postgres:
+         condition : service_healthy
+
+    volumes:
+      - ./dags:/opt/airflow/dags
+    environment:
+      - AIRFLOW__DATABASE__SQL_ALCHEMY_CONN=postgresql+psycopg2://airflow:airflow@postgres/airflow
+      - AIRFLOW__CORE__EXECUTOR=LocalExecutor
+    ports:
+      - "8080:8080"
+    command: webserver
+  
+  airflow-scheduler:
+    build: .
+    restart: always
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - ./dags:/opt/airflow/dags
+    environment:
+      - AIRFLOW__DATABASE__SQL_ALCHEMY_CONN=postgresql+psycopg2://airflow:airflow@postgres/airflow
+      - AIRFLOW__CORE__EXECUTOR=LocalExecutor
+    command: scheduler
+
+
+
+
+volumes:
+  postgres-db:
